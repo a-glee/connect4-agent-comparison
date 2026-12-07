@@ -1,6 +1,7 @@
 import time
 import csv
 from itertools import combinations
+import sys
 from Connect4Simulator import (
     Connect4Simulator,
     RLAgent,
@@ -8,18 +9,14 @@ from Connect4Simulator import (
     MODEL
 )
 
-ROWS = 4
-COLUMNS = 4
-
-
-
 def runGame(
+    rows, columns,
     agentX, agentO,
     MCAgent,
     depth=4, model=MODEL,
     timeLimit=1.0
 ):
-    game = Connect4Simulator(ROWS, COLUMNS)
+    game = Connect4Simulator(rows, columns)
 
     agents = {"X": agentX, "O": agentO}
     moveCounts = {"X": 0, "O": 0}
@@ -112,13 +109,16 @@ def runGame(
 
 def runTournament(
     MCAgent,
+    rows, columns,
     agents,
     gamesPerPair=10,
     depth=4,
     model=MODEL,
     timeLimit=1.0,
-    filename="results.csv"
+    filename=None
 ):
+    if filename is None: filename = f"results_{rows}x{columns}.csv"
+
     if gamesPerPair <= 0 or gamesPerPair % 2 != 0:
         raise ValueError("gamesPerPair must be positive and even.")
 
@@ -136,6 +136,7 @@ def runTournament(
                 agentX, agentO = agent2, agent1
 
             result = runGame(
+                rows, columns,
                 agentX, agentO,
                 MCAgent=MCAgent,
                 depth=depth,
@@ -192,8 +193,37 @@ def printResults(results, agents):
         print(f"  {agent1} win rate: {wins1 / len(matchup):.1%}")
         print(f"  {agent2} win rate: {wins2 / len(matchup):.1%}")
 
+def isValidGridArguments():
+    #take in command-line arguments
+    if len(sys.argv) != 3:
+        #print error message
+        print("Error: python run_experiments.py <rows> <cols>")
+        #exit 
+        sys.exit(1) 
+    #check if command-line arguments are integers  
+    try:
+        #convert second command-line argument to integer 
+        rows = int(sys.argv[1])
+        #convert third command-line argument to integer 
+        columns = int(sys.argv[2])
+    except ValueError:
+        #print error message
+        print("Error: Rows and columns must be integers.")
+        #exit 
+        sys.exit(1)
+    #check if command-line arguments are at least four 
+    if rows < 4 or columns < 4:
+        #print error message
+        print("Error: Board must have at least 4 rows and 4 columns.")
+        #exit
+        sys.exit(1)
+    #return validated rows and columns
+    return rows, columns
 
 if __name__ == "__main__":
+    # parameters to decide board dimensions
+    rows, columns = isValidGridArguments()
+
     agents = [
         "llm",
         "minimax",
@@ -205,18 +235,18 @@ if __name__ == "__main__":
 
     # make and train MC agent
     MC = RLAgent()
-    MC.trainMC(ROWS, COLUMNS, iterations=1000) 
+    MC.trainMC(rows, columns, iterations=1000) 
     MC.epsilon = 0        
 
 
     results = runTournament(
         MC,
+        rows, columns,
         agents,
         gamesPerPair=10,
         depth=4,
         model=MODEL,
-        timeLimit=2.0,
-        filename="results.csv"
+        timeLimit=2.0
     )
 
     printResults(results, agents)

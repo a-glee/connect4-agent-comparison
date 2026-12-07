@@ -217,7 +217,7 @@ class RLAgent:
     """ 
     A Monte Carlo Agent implementation 
     Like HW 4's QLearningAgent, utilizes 
-    similar methods getQValue(state, action), computeActionFromQValues(state)
+    similar methods like getQValue(state, action) and computeActionFromQValues(state)
     """
     
     def __init__(self, epsilon=0.05,gamma=0.8):
