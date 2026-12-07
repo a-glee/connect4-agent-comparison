@@ -1,6 +1,7 @@
 import sys
 import re
 import time
+import random
 from openai import OpenAI
 
 MODEL = "gpt-6.2-sol"
@@ -201,6 +202,142 @@ class Connect4Simulator:
                 moves.append(self.programToPlayer(columnIndex))
         return moves
 
+    # Added methods to class in order to help w Monte Carlo runs -----------------
+    def getState(self):
+        return tuple(space for row in self.board for space in row)
+    
+    def getLegalActions(self):
+        actions = []
+        for i in range(self.columns): 
+            if self.board[0][i] == ".":
+                actions.append(i + 1)
+        return actions
+
+class RLAgent:
+    """ 
+    A Monte Carlo Agent implementation 
+    Like HW 4's QLearningAgent, utilizes 
+    similar methods getQValue(state, action), computeActionFromQValues(state)
+    """
+    
+    def __init__(self, epsilon=0.05,gamma=0.8):
+        """
+        used epsilon and gamma default values from pacman assignment QLearningAgent
+        """
+        self.epsilon = epsilon
+        self.gamma = gamma
+
+        # state-action values
+        self.Q = {}
+        # keep track of visits 
+        self.N = {}
+
+    def getQValue(self, state, action):
+        """
+        Returns Q(state,action)
+        if unvisited, initial value of 0
+        """
+        return self.Q.get((state, action), 0)
+
+
+    def computeActionFromQValues(self, state, actions):
+        """
+        Compute the best action of available ones to take in a state
+        Like above but returns action
+        """
+
+        if not actions: return None
+
+        bestQ = max(self.getQValue(state, a) for a in actions)
+
+        # if same Q values, break tie randomly (using random.choice())
+        bestActions = [a for a in actions if self.getQValue(state, a) == bestQ]
+
+        return random.choice(bestActions)
+
+
+    def getAction(self, state, actions):
+        """
+        If possible, choose action influenced by epsilon values
+        """
+        if not actions: return None
+
+        # random action based on epsilon probability
+        if random.random() < self.epsilon: 
+            return random.choice(actions)
+
+        # else, action from computeActionFromQValues(state, actions)
+        return self.computeActionFromQValues(state, actions)
+
+    def update(self, run, reward):
+        """
+        Updates Q values based on Monte Carlo strategy (find average utility of trajectories)
+        """
+
+        # initially set to reward 
+        U = reward
+        # initialize as empty 
+        trajectories = [0] * len(run)
+        # tracks if visited already
+        visited = set()
+
+        # find accumulated dicounted returns, index backwards
+        for i in range(len(run) -1, -1, -1):
+            trajectories[i] = U 
+            U *= self.gamma
+
+        # update Q
+        for(state, action), G in zip(run, trajectories):
+
+            pair = (state, action)
+
+            if pair not in visited: 
+                visited.add(pair)
+                # increment visit
+                self.N[pair] = self.N.get(pair, 0) + 1
+                # uses MC equation to get average
+                self.Q[pair] = self.getQValue(state, action) + (G - self.getQValue(state, action)) / self.N[pair]
+
+    def trainMC(self, rows, columns, iterations):
+
+        for gameNum in range(iterations):
+            # create new game
+            game = Connect4Simulator(rows, columns)
+
+            # build up this game's trajectory
+            trajectory1 = []
+            trajectory2 = []
+
+            # can i change this - do i need to, assumes agent is X
+            agentPlayer = "X"
+
+            while game.winner is None:
+
+                s = game.getState()
+                a = game.getLegalActions()
+                curPlayer = game.getCurrentPlayer()
+
+                if curPlayer == agentPlayer: 
+                    action = self.getAction(s, a)
+                    trajectory1.append((s, action))
+
+                else: 
+                    # line below trains w random choice
+                    # action = random.choice(a)
+                    action = self.getAction(s, a)
+                    trajectory2.append((s, action))
+
+                game.makeMove(action)
+
+            # assign rewards for boht
+            for player, traj in [("X", trajectory1), ("O", trajectory2)]:
+                if game.winner == player: 
+                    reward = 1
+                elif game.winner == "Draw":
+                    reward = 0
+                else:
+                    reward = -1
+                self.update(traj, reward)
 
 def llmMove(game, model=MODEL, maxAttempts=3):
     """
@@ -398,6 +535,8 @@ def alphaBetaPruning(
 
     return bestValue
 
+
+
 def evaluateBoard(board):
     board.boardEvaluations += 1
     
@@ -590,7 +729,8 @@ def isValidArgument():
         "minimax",
         "expectimax",
         "alphabeta",
-        "iddfs"
+        "iddfs",
+        "montecarlo"
     )
 
     if agentX not in validAgents or agentO not in validAgents:
@@ -602,7 +742,7 @@ def isValidArgument():
     return rows, columns, agentX, agentO, depth, model
 
 # agent selection function
-def getAgentMove(game, agent, depth=4, model=MODEL, timeLimit=2.0):
+def getAgentMove(game, agent, depth=4, model=MODEL, timeLimit=2.0, MCAgent=None):
     """
     Return the selected column and number of invalid LLM responses.
     """
@@ -634,6 +774,12 @@ def getAgentMove(game, agent, depth=4, model=MODEL, timeLimit=2.0):
 
             print("Error: Invalid column.")
 
+    elif agent == "montecarlo":
+        try:
+            move = MCAgent.getAction(game.getState(), game.getLegalActions())
+        except AttributeError as error:
+            raise RuntimeError("no MC agent given") from error
+
     else:
         raise ValueError("Unknown agent: " + agent)
 
@@ -643,6 +789,14 @@ if __name__ == "__main__":
     rows, columns, agentX, agentO, depth, model = isValidArgument()
 
     game = Connect4Simulator(rows, columns)
+
+    # adding monte carlo agent and training it
+    MCAgent = None
+    # try to only train when needed
+    if "montecarlo" in (agentX, agentO):
+        MCAgent = RLAgent()
+        MCAgent.trainMC(rows, columns, iterations=1000)
+        MCAgent.epsilon = 0
 
     agents = {
         "X": agentX,
@@ -663,7 +817,7 @@ if __name__ == "__main__":
 
         try:
             columnNumber, retries = getAgentMove(
-                game, agent, depth, model
+                game, agent, depth, model, MCAgent=MCAgent
             )
 
         except ValueError as error:

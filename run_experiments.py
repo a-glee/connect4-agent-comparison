@@ -3,18 +3,23 @@ import csv
 from itertools import combinations
 from Connect4Simulator import (
     Connect4Simulator,
+    RLAgent,
     getAgentMove,
     MODEL
 )
 
+ROWS = 4
+COLUMNS = 4
+
+
 
 def runGame(
     agentX, agentO,
-    rows=6, columns=7,
+    MCAgent,
     depth=4, model=MODEL,
     timeLimit=1.0
 ):
-    game = Connect4Simulator(rows, columns)
+    game = Connect4Simulator(ROWS, COLUMNS)
 
     agents = {"X": agentX, "O": agentO}
     moveCounts = {"X": 0, "O": 0}
@@ -37,7 +42,7 @@ def runGame(
 
         try:
             columnNumber, retries = getAgentMove(
-                game, agent, depth, model, timeLimit
+                game, agent, depth, model, timeLimit, MCAgent=MCAgent
             )
 
         
@@ -106,6 +111,7 @@ def runGame(
 
 
 def runTournament(
+    MCAgent,
     agents,
     gamesPerPair=10,
     depth=4,
@@ -131,6 +137,7 @@ def runTournament(
 
             result = runGame(
                 agentX, agentO,
+                MCAgent=MCAgent,
                 depth=depth,
                 model=model,
                 timeLimit=timeLimit
@@ -192,10 +199,18 @@ if __name__ == "__main__":
         "minimax",
         "expectimax",
         "alphabeta",
-        "iddfs"
+        "iddfs",
+        "montecarlo"
     ]
 
+    # make and train MC agent
+    MC = RLAgent()
+    MC.trainMC(ROWS, COLUMNS, iterations=1000) 
+    MC.epsilon = 0        
+
+
     results = runTournament(
+        MC,
         agents,
         gamesPerPair=10,
         depth=4,
