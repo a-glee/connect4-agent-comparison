@@ -220,7 +220,7 @@ class RLAgent:
     similar methods like getQValue(state, action) and computeActionFromQValues(state)
     """
     
-    def __init__(self, epsilon=0.05,gamma=0.8):
+    def __init__(self, epsilon=0.05,gamma=0.9):
         """
         used epsilon and gamma default values from pacman assignment QLearningAgent
         """
